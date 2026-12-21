@@ -1,5 +1,5 @@
 
-name: Frendify APK Builder V4
+name: Frendify Android APK V5
 
 on:
   workflow_dispatch:
@@ -14,51 +14,54 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract Frendify ZIP
+      - name: Extract Project ZIP
         run: |
           mkdir app-source
           ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
-          if [ -z "$ZIP" ]; then
-            echo "Project ZIP not found!"
-            exit 1
-          fi
+          test -n "$ZIP" || exit 1
           unzip -q "$ZIP" -d app-source
-          test -f app-source/package.json || {
-            echo "package.json not found in ZIP root!"
-            exit 1
-          }
+          test -f app-source/package.json
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 20
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 17
 
-      - name: Install Project Dependencies
+      - name: Install Dependencies
         working-directory: app-source
         run: npm install --legacy-peer-deps
 
-      - name: Install Capacitor
+      - name: Install Capacitor 6
         working-directory: app-source
         run: |
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 --legacy-peer-deps
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 --legacy-peer-deps
 
       - name: Build Frendify
         working-directory: app-source
         run: npm run build
 
-      - name: Create Android App
+      - name: Configure Android
         working-directory: app-source
         run: |
-          npx cap init Frendify com.frendify.app --web-dir dist
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.frendify.app",
+            "appName": "Frendify",
+            "webDir": "dist"
+          }
+          EOF
+
+          rm -f capacitor.config.ts capacitor.config.js capacitor.config.mjs
+
           npx cap add android
           npx cap sync android
 
@@ -68,10 +71,10 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload Frendify APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Frendify-APK-V4
+          name: Frendify-APK-V5
           path: app-source/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
