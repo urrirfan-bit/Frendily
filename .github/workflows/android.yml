@@ -1,0 +1,77 @@
+
+name: Frendify APK Builder V4
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Extract Frendify ZIP
+        run: |
+          mkdir app-source
+          ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "Project ZIP not found!"
+            exit 1
+          fi
+          unzip -q "$ZIP" -d app-source
+          test -f app-source/package.json || {
+            echo "package.json not found in ZIP root!"
+            exit 1
+          }
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Project Dependencies
+        working-directory: app-source
+        run: npm install --legacy-peer-deps
+
+      - name: Install Capacitor
+        working-directory: app-source
+        run: |
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 --legacy-peer-deps
+
+      - name: Build Frendify
+        working-directory: app-source
+        run: npm run build
+
+      - name: Create Android App
+        working-directory: app-source
+        run: |
+          npx cap init Frendify com.frendify.app --web-dir dist
+          npx cap add android
+          npx cap sync android
+
+      - name: Generate APK
+        working-directory: app-source/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Frendify APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Frendify-APK-V4
+          path: app-source/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
